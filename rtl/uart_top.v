@@ -15,10 +15,14 @@ module uart_top (
     output wire [7:0] rx_data,
     output wire       rx_busy,
     output wire       rx_done,
+    output wire       rx_valid,
     output wire       frame_err,
     output wire       parity_err,
     output wire       break_seen,
-    output wire       sticky
+    output wire       sticky,
+    output wire       stop_reject_o,
+    output wire       stop_sample_o,
+    output wire       stop_window_low_o
 );
     wire tick;
     wire parity_bit;
@@ -46,12 +50,35 @@ module uart_top (
         .clk(clk), .rst_n(rst_n), .pulse_in(tx_start), .pulse_out(mid_p)
     );
 
+    // 止位旁路钩：默认接上（BYPASS=0），按编译期口径裁止位。
+    wire stop_reject_w;
+    wire stop_strict_w;
+    wire stop_sample_w;
+    wire stop_window_low_w;
+    wire rx_valid_w;
+    wire frame_start_w;
+
+    stop_bypass #(.BYPASS(0)) u_stop (
+        .clk(clk), .rst_n(rst_n),
+        .stop_line_in(line_rx),
+        .stop_window_low(stop_window_low_w),
+        .stop_reject(stop_reject_w), .stop_strict_o(stop_strict_w)
+    );
+
     uart_rx u_rx (
         .clk(clk), .rst_n(rst_n), .tick(tick), .line_in(line_rx),
         .use_parity(use_parity), .expect_odd(odd_mode),
+        .stop_reject_i(stop_reject_w),
         .busy(rx_busy), .data(rx_data), .frame_err(frame_err),
-        .parity_err(parity_err), .done(rx_done)
+        .parity_err(parity_err), .done(rx_done), .rx_valid(rx_valid_w),
+        .frame_start(frame_start_w),
+        .stop_window_low(stop_window_low_w), .stop_sample(stop_sample_w)
     );
+
+    assign rx_valid        = rx_valid_w;
+    assign stop_reject_o   = stop_reject_w;
+    assign stop_sample_o   = stop_sample_w;
+    assign stop_window_low_o = stop_window_low_w;
 
     wire [7:0] hold_count;
     wire [3:0] accepted_id;
@@ -62,9 +89,14 @@ module uart_top (
         .hold_count(hold_count)
     );
 
-    sticky_err u_sticky (
+    // 粘灯旁路钩：默认接上（BYPASS=0），与止位口径联动。
+    // 用已寄存的 frame_err / parity_err 作判灭依据，避免把数据位低电平误当止位拒收。
+    sticky_bypass #(.BYPASS(0)) u_sticky (
         .clk(clk), .rst_n(rst_n),
-        .err_pulse(frame_err | parity_err), .clear(1'b0), .sticky(sticky)
+        .frame_start(frame_start_w),
+        .stop_reject(frame_err),
+        .parity_reject(parity_err),
+        .err_led(), .sticky_o(sticky)
     );
 
     dual_lane u_dual (

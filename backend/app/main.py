@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from harness import suite
+from harness import stop_policy, suite
 
 app = FastAPI(title="串帧", version="0.1.0")
 app.add_middleware(
@@ -63,6 +63,22 @@ def api_rxbytes():
 @app.get("/api/edges")
 def api_edges():
     return ui_only(suite.edges_view())
+
+
+@app.post("/api/stop")
+def api_stop():
+    return ui_only(suite.stop_view())
+
+
+@app.post("/api/stopswap")
+def api_stopswap():
+    return ui_only(suite.stop_swap_view())
+
+
+@app.post("/api/stoppolicy/toggle")
+def api_stop_toggle():
+    """把止位口径切到对面（strict <-> loose），供页面复现整套互换。"""
+    return ui_only(stop_policy.toggle_policy_view())
 
 
 @app.post("/api/parity")

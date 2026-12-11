@@ -17,6 +17,8 @@ const NAV = [
   ["/txwave", "发沿线拍"],
   ["/rxbytes", "收字成列"],
   ["/edges", "起止格位"],
+  ["/stop", "止位裁决"],
+  ["/stopswap", "止位对拍"],
   ["/parity", "奇偶裁定"],
   ["/baud", "节拍疏密"],
   ["/break", "断流标记"],
@@ -97,6 +99,39 @@ function useUi(path, method = "GET") {
   return { data, err, busy, load };
 }
 
+function StopPage() {
+  const { data, err, busy, load } = useUi("/api/stop", "POST");
+  const [note, setNote] = useState("");
+  const flip = useCallback(async () => {
+    try {
+      const d = await api("/api/stoppolicy/toggle", { method: "POST", body: "{}" });
+      setNote(d.summary || "");
+      await load(); // 换口径后立刻重跑止位裁决
+    } catch (e) {
+      setNote(String(e.message || e));
+    }
+  }, [load]);
+  return (
+    <Panel
+      title="止位裁决"
+      data={data}
+      err={err}
+      busy={busy}
+      extra={
+        <>
+          <button type="button" disabled={busy} onClick={load}>
+            {busy ? "执行中…" : "跑止位"}
+          </button>
+          <button type="button" disabled={busy} onClick={flip}>
+            换止位口径
+          </button>
+          {note && <span className="memo">{note}</span>}
+        </>
+      }
+    />
+  );
+}
+
 function Page({ title, path, method = "GET", runLabel }) {
   const { data, err, busy, load } = useUi(path, method);
   return (
@@ -147,6 +182,14 @@ export default function App() {
         />
         <Route path="/rxbytes" element={<Page title="收字成列" path="/api/rxbytes" />} />
         <Route path="/edges" element={<Page title="起止格位" path="/api/edges" />} />
+        <Route
+          path="/stop"
+          element={<StopPage />}
+        />
+        <Route
+          path="/stopswap"
+          element={<Page title="止位对拍" path="/api/stopswap" method="POST" runLabel="跑对拍" />}
+        />
         <Route
           path="/parity"
           element={<Page title="奇偶裁定" path="/api/parity" method="POST" runLabel="跑奇偶" />}
